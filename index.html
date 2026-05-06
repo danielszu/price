@@ -146,6 +146,89 @@
             break-inside: avoid;
         }
 
+        /* ===== 日期選擇器樣式 ===== */
+        .date-picker-wrapper {
+            position: relative;
+            display: inline-block;
+            margin-top: 5px;
+        }
+        .date-display {
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 3px;
+            transition: background 0.2s;
+            user-select: none;
+        }
+        .date-display:hover {
+            background: #f0f0f0;
+        }
+        .date-display::after {
+            content: ' 📅';
+            font-size: 12px;
+            opacity: 0.5;
+        }
+        .calendar-popup {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            z-index: 9999;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+            width: 260px;
+            padding: 12px;
+            box-sizing: border-box;
+        }
+        .calendar-popup.open {
+            display: block;
+        }
+        .cal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .cal-nav {
+            background: none;
+            border: none;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            color: #333;
+        }
+        .cal-nav:hover { background: #f0f0f0; }
+        .cal-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+        }
+        .cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 2px;
+        }
+        .cal-weekday {
+            text-align: center;
+            font-size: 11px;
+            color: #888;
+            padding: 4px 0;
+        }
+        .cal-day {
+            text-align: center;
+            font-size: 13px;
+            padding: 6px 2px;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #333;
+        }
+        .cal-day:hover { background: #eee; }
+        .cal-day.today { font-weight: bold; color: #555; }
+        .cal-day.selected { background: #333; color: white; }
+        .cal-day.empty { cursor: default; }
+
         @media screen and (max-width: 768px) {
             body { padding: 10px; }
             .page { padding: 20px; }
@@ -176,6 +259,8 @@
             }
             .no-print { display: none; }
             td[contenteditable="true"]:hover { background: transparent; }
+            .date-display::after { display: none; }
+            .calendar-popup { display: none !important; }
         }
     </style>
 </head>
@@ -191,7 +276,17 @@
         <div class="header">
             <div class="header-left">
                 <div contenteditable="true" style="font-weight: bold; font-size: 18px;">報價單</div>
-                <div contenteditable="true" style="margin-top: 5px;">2026 年 5 月 5 日</div>
+                <div class="date-picker-wrapper">
+                    <div class="date-display" id="date-display" onclick="toggleCalendar(event)">2026 年 5 月 5 日</div>
+                    <div class="calendar-popup" id="calendar-popup">
+                        <div class="cal-header">
+                            <button class="cal-nav" onclick="changeMonth(-1)">&#8249;</button>
+                            <span class="cal-title" id="cal-title"></span>
+                            <button class="cal-nav" onclick="changeMonth(1)">&#8250;</button>
+                        </div>
+                        <div class="cal-grid" id="cal-grid"></div>
+                    </div>
+                </div>
             </div>
             <div class="header-right">
                 
@@ -317,7 +412,88 @@
                 alert("至少需保留一個項目！");
             }
         }
-// 註冊 Service Worker 讓 PWA 生效 (正確位置放在這裡！)
+        // ===== 日曆選擇器 =====
+        const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+        let calYear, calMonth, selectedYear, selectedMonth, selectedDay;
+
+        (function init() {
+            const text = document.getElementById('date-display').textContent.trim();
+            const match = text.match(/(\d+)\s*年\s*(\d+)\s*月\s*(\d+)\s*日/);
+            if (match) {
+                calYear = selectedYear = parseInt(match[1]);
+                calMonth = selectedMonth = parseInt(match[2]) - 1;
+                selectedDay = parseInt(match[3]);
+            } else {
+                const now = new Date();
+                calYear = selectedYear = now.getFullYear();
+                calMonth = selectedMonth = now.getMonth();
+                selectedDay = now.getDate();
+            }
+        })();
+
+        function toggleCalendar(e) {
+            e.stopPropagation();
+            const popup = document.getElementById('calendar-popup');
+            if (popup.classList.contains('open')) {
+                popup.classList.remove('open');
+            } else {
+                renderCalendar();
+                popup.classList.add('open');
+            }
+        }
+
+        function changeMonth(delta) {
+            calMonth += delta;
+            if (calMonth > 11) { calMonth = 0; calYear++; }
+            if (calMonth < 0)  { calMonth = 11; calYear--; }
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            document.getElementById('cal-title').textContent = `${calYear} 年 ${calMonth + 1} 月`;
+            const grid = document.getElementById('cal-grid');
+            grid.innerHTML = '';
+            WEEKDAYS.forEach(d => {
+                const cell = document.createElement('div');
+                cell.className = 'cal-weekday';
+                cell.textContent = d;
+                grid.appendChild(cell);
+            });
+            const firstDay = new Date(calYear, calMonth, 1).getDay();
+            const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+            const today = new Date();
+            for (let i = 0; i < firstDay; i++) {
+                const empty = document.createElement('div');
+                empty.className = 'cal-day empty';
+                grid.appendChild(empty);
+            }
+            for (let d = 1; d <= daysInMonth; d++) {
+                const cell = document.createElement('div');
+                cell.className = 'cal-day';
+                cell.textContent = d;
+                const isToday = (calYear === today.getFullYear() && calMonth === today.getMonth() && d === today.getDate());
+                const isSelected = (calYear === selectedYear && calMonth === selectedMonth && d === selectedDay);
+                if (isSelected) cell.classList.add('selected');
+                else if (isToday) cell.classList.add('today');
+                cell.onclick = () => selectDate(calYear, calMonth, d);
+                grid.appendChild(cell);
+            }
+        }
+
+        function selectDate(y, m, d) {
+            selectedYear = y; selectedMonth = m; selectedDay = d;
+            document.getElementById('date-display').childNodes[0].nodeValue = `${y} 年 ${m + 1} 月 ${d} 日`;
+            document.getElementById('calendar-popup').classList.remove('open');
+        }
+
+        document.addEventListener('click', function(e) {
+            const wrapper = document.querySelector('.date-picker-wrapper');
+            if (wrapper && !wrapper.contains(e.target)) {
+                document.getElementById('calendar-popup').classList.remove('open');
+            }
+        });
+
+        // 註冊 Service Worker 讓 PWA 生效 (正確位置放在這裡！)
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js')
